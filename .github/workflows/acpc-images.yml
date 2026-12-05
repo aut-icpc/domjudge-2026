@@ -35,6 +35,13 @@ env:
   PACKAGING_REF: 704aadf884562d10dfeecd81d69855d0052526d3
   IMAGE_PREFIX: ghcr.io/${{ github.repository }}
   DOCKERHUB_PREFIX: docker.io/ariahm/domjudge-
+  # The judgehost's submission environment: Ubuntu as of this date, when the archive held the versions
+  # in ICPC's World Finals 2026 image (gcc 13.3.0-6ubuntu2~24.04, OpenJDK 21.0.8+9, glibc 2.39-0ubuntu8.5,
+  # libxml2 ...ubuntu3.5: 2025-09-10 to 2025-09-22, from Launchpad's publishing history), and Kotlin
+  # as on the World Finals 2026 environment page (sha256 as in the contestant image's downloads.txt).
+  UBUNTU_SNAPSHOT: 20250915T000000Z
+  KOTLIN_VERSION: 1.9.24
+  KOTLIN_SHA256: eb7b68e01029fa67bc8d060ee54c12018f2c60ddc438cf21db14517229aa693b
 
 jobs:
   images:
@@ -81,9 +88,83 @@ jobs:
         working-directory: packaging/docker
         run: ./build-domserver.sh "$IMAGE_PREFIX/domserver:$GITHUB_REF_NAME"
 
-      - name: Build the judgehost image
+      # The judgehost image's submission environment ("chroot") is made by DOMjudge's dj_make_chroot from
+      # Ubuntu's archive as of build day. ICPC's World Finals judge in their own contest image instead,
+      # so the versions differ. Here it is made from snapshot.ubuntu.com at the date ICPC's 2026 World
+      # Finals image matches (UBUNTU_SNAPSHOT above),
+      # Kotlin is added as the World Finals' own DOMjudge setup does, and the versions are checked
+      # against ICPC's 2026 package list (image.icpc.global/wf2026/filesystem.manifest.amd64.txt).
+      - name: Check build-judgehost.sh is the version the next step reproduces
         working-directory: packaging/docker
-        run: ./build-judgehost.sh "$IMAGE_PREFIX/judgehost:$GITHUB_REF_NAME"
+        run: echo "dd7ecafb57fb6e2f31ac2cd4ca6edfd7d3035ba5ad2c1991aedef413e6d27097  build-judgehost.sh" | sha256sum -c
+
+      - name: Build the judgehost image (World Finals 2026 package versions)
+        working-directory: packaging/docker
+        run: |
+          set -eu
+          tag="$IMAGE_PREFIX/judgehost:$GITHUB_REF_NAME"
+          # build-judgehost.sh's commands, with one difference: dj_make_chroot gets DEBMIRROR (it
+          # uses it for every Ubuntu pocket), so the chroot comes from the snapshot.
+          docker build -t "$tag-build" -f judgehost/Dockerfile.build .
+          docker rm -f judgehost-builder > /dev/null 2>&1 || true
+          docker run --name judgehost-builder --privileged \
+            -e DEBMIRROR="https://snapshot.ubuntu.com/ubuntu/$UBUNTU_SNAPSHOT" "$tag-build"
+          docker cp judgehost-builder:/chroot.tar.gz .
+          docker cp judgehost-builder:/judgehost.tar.gz .
+          docker rm -f judgehost-builder
+          docker rmi "$tag-build"
+          docker build -t "$tag-base" -f judgehost/Dockerfile .
+
+      - name: Add Kotlin to the submission environment
+        run: |
+          set -eu
+          tag="$IMAGE_PREFIX/judgehost:$GITHUB_REF_NAME"
+          mkdir -p "$RUNNER_TEMP/kotlin"
+          cd "$RUNNER_TEMP/kotlin"
+          curl -fsSL -o kotlin.zip "https://github.com/JetBrains/kotlin/releases/download/v$KOTLIN_VERSION/kotlin-compiler-$KOTLIN_VERSION.zip"
+          echo "$KOTLIN_SHA256  kotlin.zip" | sha256sum -c
+          unzip -q kotlin.zip
+          rm kotlin.zip
+          # As the World Finals' DOMjudge setup does: kotlinc in the chroot, kotlin and kotlinc on its PATH.
+          printf '%s\n' \
+            'ARG BASE' \
+            'FROM ${BASE}' \
+            'COPY kotlinc /chroot/domjudge/usr/lib/kotlinc' \
+            'RUN ln -s /usr/lib/kotlinc/bin/kotlinc /chroot/domjudge/usr/local/bin/kotlinc \' \
+            ' && ln -s /usr/lib/kotlinc/bin/kotlin /chroot/domjudge/usr/local/bin/kotlin' \
+            > Dockerfile
+          docker build --build-arg BASE="$tag-base" -t "$tag" .
+
+      - name: Check the submission environment against the World Finals 2026 versions
+        run: |
+          set -eu
+          tag="$IMAGE_PREFIX/judgehost:$GITHUB_REF_NAME"
+          docker run --rm --privileged -e KOTLIN_VERSION="$KOTLIN_VERSION" --entrypoint /bin/bash "$tag" -euc '
+            mount -t proc proc /chroot/domjudge/proc
+            trap "umount /chroot/domjudge/proc" EXIT
+            c() { chroot /chroot/domjudge "$@"; }
+            echo "--- versions in the submission environment"
+            c gcc --version | head -1; c g++ --version | head -1
+            c javac -version; c java -version 2>&1 | head -1
+            c pypy3 --version 2>&1 | tail -1
+            c kotlinc -version 2>&1 | tail -1
+            echo "--- packages against ICPC'"'"'s 2026 list"
+            fail=0
+            while read -r package want; do
+              have=$(c dpkg-query -W -f="\${Version}" "$package")
+              if [ "$have" = "$want" ]; then echo "ok   $package $have"; else echo "DIFF $package $have (ICPC 2026: $want)"; fail=1; fi
+            done <<EOF
+          gcc-13 13.3.0-6ubuntu2~24.04
+          g++-13 13.3.0-6ubuntu2~24.04
+          libstdc++-13-dev 13.3.0-6ubuntu2~24.04
+          openjdk-21-jdk-headless 21.0.8+9~us1-0ubuntu1~24.04.1
+          openjdk-21-jre-headless 21.0.8+9~us1-0ubuntu1~24.04.1
+          libc6-dev 2.39-0ubuntu8.5
+          EOF
+            c kotlinc -version 2>&1 | grep -q "kotlinc-jvm $KOTLIN_VERSION " || { echo "DIFF kotlinc"; fail=1; }
+            c pypy3 --version 2>&1 | grep -q "PyPy 7.3.15" || { echo "DIFF pypy3"; fail=1; }
+            exit $fail
+          '
 
       - name: Log in to GHCR
         uses: docker/login-action@v4
