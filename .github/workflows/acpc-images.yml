@@ -66,6 +66,10 @@ jobs:
           mkdir -p "$work"
           git -C domjudge archive --prefix=domjudge/ --format=tar "$GITHUB_SHA" | tar -x -C "$work"
           sed -i 's/PUBLISHED =.*/PUBLISHED = release/' "$work/domjudge/paths.mk.in"
+          # Release tarballs ship the manual's generated configuration reference (make dist makes it).
+          # The packaging scripts' build image lacks python3-yaml to generate it, so make it here.
+          python3 -c 'import yaml' 2>/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q python3-yaml; }
+          (cd "$work/domjudge/doc/manual" && python3 gen_conf_ref.py && test -s conf_ref.rst)
           tar -C "$work" -czf packaging/docker/domjudge.tar.gz domjudge
           sha256sum packaging/docker/domjudge.tar.gz
 
