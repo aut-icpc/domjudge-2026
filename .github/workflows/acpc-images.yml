@@ -1,0 +1,95 @@
+# Builds ACPC's DOMjudge images from a tag on the acpc-2026 branch and pushes them to GHCR:
+#   ghcr.io/aut-icpc/domjudge-2026/domserver:<tag>
+#   ghcr.io/aut-icpc/domjudge-2026/judgehost:<tag>
+#
+# It does what DOMjudge's own release does: the source archive is made like
+# DOMjudge/domjudge-scripts' make_release.sh (git archive, PUBLISHED = release), and the images
+# are built by DOMjudge/domjudge-packaging's docker/build-domserver.sh and build-judgehost.sh,
+# unchanged, at a pinned commit. The only difference from their build.sh is that it uses this
+# archive instead of downloading the official tarball.
+#
+# Tag names: <DOMjudge version>-acpc.<n>, e.g. 9.0.2-acpc.1. The tagged commit must be on
+# acpc-2026; tags anywhere else (such as upstream's own version tags) build nothing.
+
+name: ACPC Docker images
+
+on:
+  push:
+    tags:
+      - '*-acpc.*'
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: acpc-images-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  BRANCH: acpc-2026
+  # DOMjudge/domjudge-packaging main on 2026-12-02 ("Allow more time for testing the resulting container").
+  PACKAGING_REF: 704aadf884562d10dfeecd81d69855d0052526d3
+  IMAGE_PREFIX: ghcr.io/${{ github.repository }}
+
+jobs:
+  images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          path: domjudge
+
+      - name: Require the tag to be on ${{ env.BRANCH }}
+        working-directory: domjudge
+        run: |
+          git fetch --no-tags origin "refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" "origin/$BRANCH"; then
+            echo "::error::Tag $GITHUB_REF_NAME ($GITHUB_SHA) is not on $BRANCH; not building."
+            exit 1
+          fi
+
+      - name: Check out DOMjudge's packaging scripts
+        uses: actions/checkout@v5
+        with:
+          repository: DOMjudge/domjudge-packaging
+          ref: ${{ env.PACKAGING_REF }}
+          path: packaging
+
+      - name: Make the source archive (as make_release.sh does)
+        run: |
+          set -eu
+          work="$RUNNER_TEMP/src"
+          mkdir -p "$work"
+          git -C domjudge archive --prefix=domjudge/ --format=tar "$GITHUB_SHA" | tar -x -C "$work"
+          sed -i 's/PUBLISHED =.*/PUBLISHED = release/' "$work/domjudge/paths.mk.in"
+          tar -C "$work" -czf packaging/docker/domjudge.tar.gz domjudge
+          sha256sum packaging/docker/domjudge.tar.gz
+
+      - name: Build the domserver image
+        working-directory: packaging/docker
+        run: ./build-domserver.sh "$IMAGE_PREFIX/domserver:$GITHUB_REF_NAME"
+
+      - name: Build the judgehost image
+        working-directory: packaging/docker
+        run: ./build-judgehost.sh "$IMAGE_PREFIX/judgehost:$GITHUB_REF_NAME"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push the images
+        run: |
+          set -eu
+          for image in domserver judgehost; do
+            docker push "$IMAGE_PREFIX/$image:$GITHUB_REF_NAME"
+            digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE_PREFIX/$image:$GITHUB_REF_NAME")
+            echo "$digest"
+            echo "- \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
+          done
