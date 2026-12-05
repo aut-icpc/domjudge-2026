@@ -1,6 +1,9 @@
-# Builds ACPC's DOMjudge images from a tag on the acpc-2026 branch and pushes them to GHCR:
-#   ghcr.io/aut-icpc/domjudge-2026/domserver:<tag>
-#   ghcr.io/aut-icpc/domjudge-2026/judgehost:<tag>
+# Builds ACPC's DOMjudge images from a tag on the acpc-2026 branch and pushes them to GHCR and Docker Hub:
+#   ghcr.io/aut-icpc/domjudge-2026/domserver:<tag>   docker.io/ariahm/domjudge-domserver:<tag>
+#   ghcr.io/aut-icpc/domjudge-2026/judgehost:<tag>   docker.io/ariahm/domjudge-judgehost:<tag>
+# Docker Hub, so the contest servers can pull through ArvanCloud's Docker Hub mirror
+# (docker.arvancloud.ir): Docker Hub refuses Iranian addresses, and the GHCR packages are private.
+# Needs the repository secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN (a Docker Hub access token).
 #
 # It does what DOMjudge's own release does: the source archive is made like
 # DOMjudge/domjudge-scripts' make_release.sh (git archive, PUBLISHED = release), and the images
@@ -31,6 +34,7 @@ env:
   # DOMjudge/domjudge-packaging main on 2026-12-02 ("Allow more time for testing the resulting container").
   PACKAGING_REF: 704aadf884562d10dfeecd81d69855d0052526d3
   IMAGE_PREFIX: ghcr.io/${{ github.repository }}
+  DOCKERHUB_PREFIX: docker.io/ariahm/domjudge-
 
 jobs:
   images:
@@ -88,12 +92,21 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
       - name: Push the images
         run: |
           set -eu
           for image in domserver judgehost; do
+            docker tag "$IMAGE_PREFIX/$image:$GITHUB_REF_NAME" "$DOCKERHUB_PREFIX$image:$GITHUB_REF_NAME"
             docker push "$IMAGE_PREFIX/$image:$GITHUB_REF_NAME"
-            digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE_PREFIX/$image:$GITHUB_REF_NAME")
-            echo "$digest"
-            echo "- \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
+            docker push "$DOCKERHUB_PREFIX$image:$GITHUB_REF_NAME"
           done
+          # A digest can differ per registry: list each one.
+          for image in domserver judgehost; do
+            docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE_PREFIX/$image:$GITHUB_REF_NAME"
+          done | sort -u | grep . | tee /dev/stderr | sed 's/.*/- `&`/' >> "$GITHUB_STEP_SUMMARY"
