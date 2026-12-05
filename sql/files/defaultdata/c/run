@@ -16,5 +16,6 @@ MEMLIMIT="$1" ; shift
 # -static:  Static link with all libraries
 # -pipe:    Use pipes for communication between stages of compilation
 # -lm:      Link with math-library (has to be last argument!)
-gcc -x c -Wall -O2 -static -pipe -o "$DEST" "$@" -lm
+# ACPC: the ICPC World Finals 2026 flags (image.icpc.global/wf2026/environment.html).
+gcc -x c -g -O2 -std=gnu11 -static -o "$DEST" "$@" -lm
 exit $?
