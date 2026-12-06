@@ -36,12 +36,15 @@ env:
   IMAGE_PREFIX: ghcr.io/${{ github.repository }}
   DOCKERHUB_PREFIX: docker.io/ariahm/domjudge-
   # The judgehost's submission environment: Ubuntu as of this date, when the archive held the versions
-  # in ICPC's World Finals 2026 image (gcc 13.3.0-6ubuntu2~24.04, OpenJDK 21.0.8+9, glibc 2.39-0ubuntu8.5,
-  # libxml2 ...ubuntu3.5: 2025-09-10 to 2025-09-22, from Launchpad's publishing history), and Kotlin
-  # as on the World Finals 2026 environment page (sha256 as in the contestant image's downloads.txt).
+  # in ICPC's World Finals 2026 image (gcc 13.3.0 and 14.2.0, OpenJDK 21.0.8+9, glibc 2.39-0ubuntu8.5:
+  # 2025-09-10 to 2025-09-22; the contestant image installs from the same snapshot), and Kotlin and PyPy
+  # as in that image (/opt/kotlinc, /opt/pypy3.11-v7.3.18-linux64; sha256 as in the contestant image's
+  # downloads.txt).
   UBUNTU_SNAPSHOT: 20250915T000000Z
   KOTLIN_VERSION: 1.9.24
   KOTLIN_SHA256: eb7b68e01029fa67bc8d060ee54c12018f2c60ddc438cf21db14517229aa693b
+  PYPY: pypy3.11-v7.3.18-linux64
+  PYPY_SHA256: df5fa534800ff09d990e50ca4fdb02d8a06b9ed948dbcb3a09bea0739ef42de7
 
 jobs:
   images:
@@ -115,7 +118,7 @@ jobs:
           docker rmi "$tag-build"
           docker build -t "$tag-base" -f judgehost/Dockerfile .
 
-      - name: Add Kotlin to the submission environment
+      - name: Add Kotlin and PyPy to the submission environment
         run: |
           set -eu
           tag="$IMAGE_PREFIX/judgehost:$GITHUB_REF_NAME"
@@ -125,15 +128,24 @@ jobs:
           echo "$KOTLIN_SHA256  kotlin.zip" | sha256sum -c
           unzip -q kotlin.zip
           rm kotlin.zip
+          # PyPy's own build, where the World Finals 2026 image has it, with pypy3 on the PATH
+          curl -fsSL -o pypy.tar.bz2 "https://downloads.python.org/pypy/$PYPY.tar.bz2"
+          echo "$PYPY_SHA256  pypy.tar.bz2" | sha256sum -c
+          tar -xjf pypy.tar.bz2
+          rm pypy.tar.bz2
           # As the World Finals' DOMjudge setup does: kotlinc in the chroot, kotlin and kotlinc on its PATH.
           printf '%s\n' \
             'ARG BASE' \
+            'ARG PYPY' \
             'FROM ${BASE}' \
+            'ARG PYPY' \
             'COPY kotlinc /chroot/domjudge/usr/lib/kotlinc' \
+            'COPY ${PYPY} /chroot/domjudge/opt/${PYPY}' \
             'RUN ln -s /usr/lib/kotlinc/bin/kotlinc /chroot/domjudge/usr/local/bin/kotlinc \' \
-            ' && ln -s /usr/lib/kotlinc/bin/kotlin /chroot/domjudge/usr/local/bin/kotlin' \
+            ' && ln -s /usr/lib/kotlinc/bin/kotlin /chroot/domjudge/usr/local/bin/kotlin \' \
+            ' && ln -s /opt/${PYPY}/bin/pypy3 /chroot/domjudge/usr/local/bin/pypy3' \
             > Dockerfile
-          docker build --build-arg BASE="$tag-base" -t "$tag" .
+          docker build --build-arg BASE="$tag-base" --build-arg PYPY="$PYPY" -t "$tag" .
 
       - name: Check the submission environment against the World Finals 2026 versions
         run: |
@@ -145,6 +157,7 @@ jobs:
             c() { chroot /chroot/domjudge "$@"; }
             echo "--- versions in the submission environment"
             c gcc --version | head -1; c g++ --version | head -1
+            c gcc-14 --version | head -1; c g++-14 --version | head -1
             c javac -version; c java -version 2>&1 | head -1
             c pypy3 --version 2>&1 | tail -1
             c kotlinc -version 2>&1 | tail -1
@@ -159,10 +172,22 @@ jobs:
           libstdc++-13-dev 13.3.0-6ubuntu2~24.04
           openjdk-21-jdk-headless 21.0.8+9~us1-0ubuntu1~24.04.1
           openjdk-21-jre-headless 21.0.8+9~us1-0ubuntu1~24.04.1
+          gcc-14 14.2.0-4ubuntu2~24.04
+          g++-14 14.2.0-4ubuntu2~24.04
+          libstdc++-14-dev 14.2.0-4ubuntu2~24.04
           libc6-dev 2.39-0ubuntu8.5
           EOF
             c kotlinc -version 2>&1 | grep -q "kotlinc-jvm $KOTLIN_VERSION " || { echo "DIFF kotlinc"; fail=1; }
-            c pypy3 --version 2>&1 | grep -q "PyPy 7.3.15" || { echo "DIFF pypy3"; fail=1; }
+            c pypy3 --version 2>&1 | grep -q "PyPy 7.3.18" || { echo "DIFF pypy3"; fail=1; }
+            c dpkg-query -W pypy3 >/dev/null 2>&1 && { echo "DIFF Ubuntu pypy3 installed"; fail=1; }
+            echo "--- the World Finals 2026 compile commands in the submission environment"
+            mkdir -p /chroot/domjudge/tmp
+            printf "%s\n" "#include <stdio.h>" "int main(void) { constexpr int x = 42; printf(\"%d\\n\", x); }" >/chroot/domjudge/tmp/t.c
+            printf "%s\n" "#include <print>" "int main() { std::println(\"{}\", 42); }" >/chroot/domjudge/tmp/t.cpp
+            printf "%s\n" "match 42:" "    case 42: print(42)" >/chroot/domjudge/tmp/t.py
+            c sh -c "cd /tmp && gcc-14 -x c -g -O2 -std=gnu23 -static -o tc t.c -lm && ./tc" | grep -qx 42 || { echo "FAIL C (gnu23)"; fail=1; }
+            c sh -c "cd /tmp && g++-14 -x c++ -g -O2 -std=gnu++23 -static -o tcpp t.cpp && ./tcpp" | grep -qx 42 || { echo "FAIL C++ (gnu++23)"; fail=1; }
+            c sh -c "cd /tmp && pypy3 -m py_compile t.py && pypy3 t.py" | grep -qx 42 || { echo "FAIL Python (pypy3)"; fail=1; }
             exit $fail
           '
 

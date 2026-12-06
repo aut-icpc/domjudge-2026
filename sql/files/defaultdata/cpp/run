@@ -15,6 +15,6 @@ MEMLIMIT="$1" ; shift
 # -O2:      Level 2 optimizations (default for speed)
 # -static:  Static link with all libraries
 # -pipe:    Use pipes for communication between stages of compilation
-# ACPC: the ICPC World Finals 2026 flags (image.icpc.global/wf2026/environment.html).
-g++ -x c++ -g -O2 -std=gnu++20 -static -o "$DEST" "$@"
+# ACPC: the ICPC World Finals 2026 flags (the 2026 image's /usr/local/bin/compileg++).
+g++-14 -x c++ -g -O2 -std=gnu++23 -static -o "$DEST" "$@"
 exit $?
