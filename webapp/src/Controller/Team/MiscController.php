@@ -64,8 +64,9 @@ class MiscController extends BaseController
         $data = [
             'team' => $team,
             'contest' => $contest,
+            // ACPC: 10 s (DOMjudge: 30), so a verdict shows sooner (acpc-infra docs/capacity.md, R4).
             'refresh' => [
-                'after' => 30,
+                'after' => 10,
                 'url' => $this->generateUrl('team_index'),
                 'ajax' => true,
             ],

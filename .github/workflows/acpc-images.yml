@@ -144,6 +144,12 @@ jobs:
             'RUN ln -s /usr/lib/kotlinc/bin/kotlinc /chroot/domjudge/usr/local/bin/kotlinc \' \
             ' && ln -s /usr/lib/kotlinc/bin/kotlin /chroot/domjudge/usr/local/bin/kotlin \' \
             ' && ln -s /opt/${PYPY}/bin/pypy3 /chroot/domjudge/usr/local/bin/pypy3' \
+            '# ACPC: bits/stdc++.h precompiled with the C++ compile flags (sql/files/defaultdata/cpp/run). GCC uses it' \
+            '# only when the flags match and nothing comes before the #include, else it reads the header as before:' \
+            '# the same program either way, compiled in ~1.4 s instead of ~3.8 s (acpc-infra docs/capacity.md, R2).' \
+            'RUN chroot /chroot/domjudge g++-14 -x c++-header -g -O2 -std=gnu++23 -static \' \
+            '      /usr/include/x86_64-linux-gnu/c++/14/bits/stdc++.h -o /usr/include/x86_64-linux-gnu/c++/14/bits/stdc++.h.gch \' \
+            ' && chmod 0644 /chroot/domjudge/usr/include/x86_64-linux-gnu/c++/14/bits/stdc++.h.gch' \
             > Dockerfile
           docker build --build-arg BASE="$tag-base" --build-arg PYPY="$PYPY" -t "$tag" .
 
@@ -188,6 +194,10 @@ jobs:
             c sh -c "cd /tmp && gcc-14 -x c -g -O2 -std=gnu23 -static -o tc t.c -lm && ./tc" | grep -qx 42 || { echo "FAIL C (gnu23)"; fail=1; }
             c sh -c "cd /tmp && g++-14 -x c++ -g -O2 -std=gnu++23 -static -o tcpp t.cpp && ./tcpp" | grep -qx 42 || { echo "FAIL C++ (gnu++23)"; fail=1; }
             c sh -c "cd /tmp && pypy3 -m py_compile t.py && pypy3 t.py" | grep -qx 42 || { echo "FAIL Python (pypy3)"; fail=1; }
+            echo "--- the precompiled bits/stdc++.h is used with the C++ flags"
+            printf "%s\n" "#include <bits/stdc++.h>" "int main() { std::cout << 42 << std::endl; }" >/chroot/domjudge/tmp/pch.cpp
+            c sh -c "cd /tmp && g++-14 -x c++ -g -O2 -std=gnu++23 -static -Winvalid-pch -H -o pch pch.cpp 2>&1 >/dev/null" | grep -q "^! .*bits/stdc++.h.gch" || { echo "FAIL precompiled header not used"; fail=1; }
+            c sh -c "cd /tmp && ./pch" | grep -qx 42 || { echo "FAIL precompiled header program"; fail=1; }
             exit $fail
           '
 
