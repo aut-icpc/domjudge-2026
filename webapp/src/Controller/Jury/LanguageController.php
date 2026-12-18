@@ -221,7 +221,7 @@ class LanguageController extends BaseController
         return $this->render('jury/language.html.twig', $data);
     }
 
-    #[Route(path: '/{langId}/toggle-submit', name: 'jury_language_toggle_submit')]
+    #[Route(path: '/{langId}/toggle-submit', name: 'jury_language_toggle_submit', methods: ['POST'])]
     public function toggleSubmitAction(Request $request, string $langId): Response
     {
         $language = $this->em->getRepository(Language::class)->find($langId);
@@ -237,7 +237,7 @@ class LanguageController extends BaseController
         return $this->redirectToRoute('jury_language', ['langId' => $langId]);
     }
 
-    #[Route(path: '/{langId}/toggle-judge', name: 'jury_language_toggle_judge')]
+    #[Route(path: '/{langId}/toggle-judge', name: 'jury_language_toggle_judge', methods: ['POST'])]
     public function toggleJudgeAction(
         RouterInterface $router,
         Request $request,
@@ -265,7 +265,7 @@ class LanguageController extends BaseController
         );
     }
 
-    #[Route(path: '/{langId}/toggle-filter-compiler-flags', name: 'jury_language_toggle_filter_compiler_files')]
+    #[Route(path: '/{langId}/toggle-filter-compiler-flags', name: 'jury_language_toggle_filter_compiler_files', methods: ['POST'])]
     public function toggleFilterCompilerFlagsAction(Request $request, string $langId): Response
     {
         $language = $this->em->getRepository(Language::class)->find($langId);
@@ -326,7 +326,7 @@ class LanguageController extends BaseController
         );
     }
 
-    #[Route(path: '/{langId}/request-remaining', name: 'jury_language_request_remaining')]
+    #[Route(path: '/{langId}/request-remaining', name: 'jury_language_request_remaining', methods: ['POST'])]
     public function requestRemainingRunsWholeLanguageAction(string $langId): RedirectResponse
     {
         $language = $this->em->getRepository(Language::class)->find($langId);

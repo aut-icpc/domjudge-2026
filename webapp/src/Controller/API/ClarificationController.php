@@ -202,6 +202,11 @@ class ClarificationController extends AbstractRestController
         }
 
         $time = Utils::now();
+        if ($contest->getStartTime() > $time) {
+            throw new BadRequestHttpException(
+                "Sending clarifications via API before the contest is not allowed."
+            );
+        }
         if ($timeString = $clarificationPost->time) {
             if ($this->isGranted('ROLE_API_WRITER')) {
                 try {
@@ -299,6 +304,14 @@ class ClarificationController extends AbstractRestController
                     ->andWhere('clar.sender IS NULL')
                     ->andWhere('clar.recipient IS NULL');
             }
+        }
+
+        // For non-API-reader users, only expose the problems after the contest has started.
+        // `WF Access Policy` allows for clarifications before the contest, but not to disclose the problem
+        // so referencing them in clarifications would violate referential integrity.
+        if (!$this->dj->checkrole('api_reader')) {
+            $queryBuilder->andWhere('c.starttime < :now OR clar.problem IS NULL')
+                ->setParameter('now', Utils::now());
         }
 
         if ($request->query->has('problem')) {

@@ -567,6 +567,7 @@ class ProblemController extends BaseController
         $testcases = array_map(fn($data) => $data[0], $testcaseData);
 
         if ($request->isMethod('POST')) {
+            $this->denyAccessUnlessGranted('ROLE_ADMIN');
             if (!empty($lockedContests)) {
                 $this->addFlash('danger', 'Cannot edit problem / testcases, it belongs to locked contest(s) '
                     . join(', ', $lockedContests));
@@ -802,7 +803,7 @@ class ProblemController extends BaseController
     }
 
     #[IsGranted('ROLE_ADMIN')]
-    #[Route(path: '/{probId<\d+>}/testcases/{rank<\d+>}/move/{direction<up|down>}', name: 'jury_problem_testcase_move')]
+    #[Route(path: '/{probId<\d+>}/testcases/{rank<\d+>}/move/{direction<up|down>}', name: 'jury_problem_testcase_move', methods: ['POST'])]
     public function moveTestcaseAction(int $probId, int $rank, string $direction): Response
     {
         $problem = $this->em->getRepository(Problem::class)->find($probId);
@@ -1074,7 +1075,7 @@ class ProblemController extends BaseController
     }
 
     #[IsGranted('ROLE_ADMIN')]
-    #[Route(path: '/{testcaseId<\d+>}/delete_testcase', name: 'jury_testcase_delete')]
+    #[Route(path: '/{testcaseId<\d+>}/delete_testcase', name: 'jury_testcase_delete', methods: ['POST'])]
     public function deleteTestcaseAction(Request $request, int $testcaseId): Response
     {
         $testcase = $this->em->getRepository(Testcase::class)->find($testcaseId);
@@ -1175,7 +1176,7 @@ class ProblemController extends BaseController
         }
     }
 
-    #[Route(path: '/{probId<\d+>}/request-remaining', name: 'jury_problem_request_remaining')]
+    #[Route(path: '/{probId<\d+>}/request-remaining', name: 'jury_problem_request_remaining', methods: ['POST'])]
     public function requestRemainingRunsWholeProblemAction(string $probId): RedirectResponse
     {
         $problem = $this->em->getRepository(Problem::class)->find($probId);
@@ -1187,7 +1188,8 @@ class ProblemController extends BaseController
         return $this->redirectToRoute('jury_problem', ['probId' => $probId]);
     }
 
-    #[Route(path: '/{contestId}/{probId}/toggle/{type<judge|submit>}', name: 'jury_problem_toggle')]
+    #[IsGranted('ROLE_ADMIN')]
+    #[Route(path: '/{contestId}/{probId}/toggle/{type<judge|submit>}', name: 'jury_problem_toggle', methods: ['POST'])]
     public function toggleSubmitAction(
         RouterInterface $router,
         Request $request,

@@ -266,6 +266,7 @@ void error(int errnum, const char *format, ...)
 	 * interfere, we are exiting now anyway.
 	 */
 	sigset_t sigs;
+	sigemptyset(&sigs);
 	sigaddset(&sigs, SIGALRM);
 	sigaddset(&sigs, SIGTERM);
 	sigprocmask(SIG_BLOCK, &sigs, nullptr);
@@ -1442,6 +1443,13 @@ int main(int argc, char **argv)
 				error(errno,"closing file `%s'",metafilename);
 			}
 			verbose("metafile closed in child");
+		}
+
+		/* Restore the signal mask before we hand over: we inherit the
+		   one of runguard, which blocks SIGCHLD for its own bookkeeping,
+		   and execve() leaves it in place. */
+		if ( sigprocmask(SIG_SETMASK, &emptymask, nullptr)!=0 ) {
+			error(errno,"unblocking signals for command");
 		}
 
 		/* And execute child command. */

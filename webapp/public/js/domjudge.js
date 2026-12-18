@@ -1258,8 +1258,8 @@ function loadSubmissions(dataElement, $displayElement) {
                 const $submissionList = $table.find('[data-submission-list]');
                 for (const submission of submissions) {
                     const $item = $itemTemplate.clone();
-                    $item.find('[data-time]').html(submission.time);
-                    $item.find('[data-language-id]').html(submission.language);
+                    $item.find('[data-time]').text(submission.time);
+                    $item.find('[data-language-id]').text(submission.language);
                     $item.find('[data-verdict]').html(submission.verdict);
                     $submissionList.append($item);
                 }
@@ -1274,11 +1274,11 @@ function initScoreboardSubmissions() {
         const linkEl = e.currentTarget;
         e.preventDefault();
         const $modal = $('[data-submissions-modal] .modal').clone();
-        const $teamEl = $(`[data-team-external-id="${linkEl.dataset.teamId}"]`);
-        const $problemEl = $(`[data-problem-external-id="${linkEl.dataset.problemId}"]`);
-        $modal.find('[data-team]').html($teamEl.data('teamName'));
-        $modal.find('[data-problem-badge]').html($problemEl.data('problemBadge'));
-        $modal.find('[data-problem-name]').html($problemEl.data('problemName'));
+        const $teamEl = $(`[data-team-external-id="${CSS.escape(linkEl.dataset.teamId)}"]`);
+        const $problemEl = $(`[data-problem-external-id="${CSS.escape(linkEl.dataset.problemId)}"]`);
+        $modal.find('[data-team]').text($teamEl.attr('data-team-name') ?? '');
+        $modal.find('[data-problem-badge]').empty().append($problemEl.find('.problem-badge').first().clone());
+        $modal.find('[data-problem-name]').text($problemEl.attr('data-problem-name') ?? '');
         $modal.modal();
         $modal.modal('show');
         $modal.on('hidden.bs.modal', function (e) {

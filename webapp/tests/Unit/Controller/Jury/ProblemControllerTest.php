@@ -77,6 +77,33 @@ class ProblemControllerTest extends JuryControllerTestCase
         parent::testDeleteExtraEntity();
     }
 
+    public function testSamplesZip(): void
+    {
+        $this->logIn();
+
+        /** @var EntityManagerInterface $em */
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        /** @var Problem $problem */
+        $problem = $em->getRepository(Problem::class)->findOneBy(['externalid' => 'hello']);
+        $sample = $problem->getTestcases()->get(0);
+        // The jury can also download samples of problems teams cannot submit to.
+        $problem->getContestProblems()->first()->setAllowSubmit(false);
+        $em->flush();
+
+        $probId = $problem->getProbid();
+        $this->client->request('GET', "/jury/problems/{$probId}/samples.zip");
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        $content = $this->unzipString($this->client->getInternalResponse()->getContent());
+        self::assertSame(['1.in' => $sample->getContent()->getInput(), '1.ans' => $sample->getContent()->getOutput()], $content);
+
+        // Without any samples there is nothing to download.
+        $sample->setSample(false);
+        $em->flush();
+
+        $this->client->request('GET', "/jury/problems/{$probId}/samples.zip");
+        self::assertSame(404, $this->client->getResponse()->getStatusCode());
+    }
+
     public function testLockedContest(): void
     {
         $this->roles = ['admin'];
@@ -101,7 +128,7 @@ class ProblemControllerTest extends JuryControllerTestCase
         $alertText = $crawler->filterXPath('//div[contains(@class, "alert")]')->first()->text();
         self::assertStringStartsWith('Cannot edit problem, it belongs to locked contest', $alertText);
 
-        $titles = $crawler->filterXPath('//div[@class="button-row"]')->children()->each(
+        $titles = $crawler->filter('div.button-row a[title], div.button-row button[title]')->each(
             fn(Crawler $node, $i) => $node->attr('title')
         );
         $expectedTitles = [

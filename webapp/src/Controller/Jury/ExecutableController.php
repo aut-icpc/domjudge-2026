@@ -18,6 +18,7 @@ use Symfony\Component\Form\Exception\InvalidArgumentException;
 use Symfony\Component\Form\Extension\Core\Type\FileType;
 use Symfony\Component\Form\Extension\Core\Type\SubmitType;
 use Symfony\Component\Form\Extension\Core\Type\TextareaType;
+use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -227,6 +228,12 @@ class ExecutableController extends BaseController
                     $ini_array = [];
                 }
                 if (!empty($ini_array)) {
+                    if (!isset($ini_array['execid'], $ini_array['description'], $ini_array['type'])) {
+                        throw new InvalidArgumentException('Executable INI file is missing required fields (execid, description, type).');
+                    }
+                    if (!preg_match('#^[a-z0-9_-]+$#i', $ini_array['execid'])) {
+                        throw new InvalidArgumentException(sprintf("INI execid '%s' must contain only alphanumerics", $ini_array['execid']));
+                    }
                     $id          = $ini_array['execid'];
                     $description = $ini_array['description'];
                     $type        = $ini_array['type'];
@@ -263,6 +270,7 @@ class ExecutableController extends BaseController
     #[Route(path: '/{execId}', name: 'jury_executable')]
     public function viewAction(
         Request $request,
+        FormFactoryInterface $formFactory,
         string $execId,
         #[MapQueryParameter]
         ?int $index = null
@@ -338,7 +346,7 @@ class ExecutableController extends BaseController
         }
 
         $data       = [];
-        $uploadForm = $this->createFormBuilder($data)
+        $uploadForm = $formFactory->createNamedBuilder('executable_upload', data: $data)
             ->add('archive', FileType::class, [
                 'required' => true,
                 'attr' => [

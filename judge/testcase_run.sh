@@ -173,8 +173,10 @@ touch compare.meta compare.err   # Compare runguard metadata and stderr
 
 logmsg $LOG_INFO "setting up testing (chroot) environment"
 
-# Copy the testdata input
+# Copy the testdata input and restrict it while the submission runs so
+# domjudge-run cannot read secret interactor input directly inside the chroot.
 cp "$TESTIN" "$WORKDIR/testdata.in"
+chmod 0600 "$WORKDIR/testdata.in"
 
 # shellcheck disable=SC2174
 mkdir -p -m 0711 ../../bin ../../dj-bin ../../dev
@@ -192,12 +194,17 @@ fi
 # Run the solution program (within a restricted environment):
 logmsg $LOG_INFO "running program"
 
+# Ensure feedback/ exists (in multi-pass problems it may already have been
+# copied from the previous pass) and restrict it to 0700 while the submission
+# runs so domjudge-run cannot read interactive validator output or prior-pass files.
+mkdir -p "$WORKDIR/feedback"
+chmod 0700 "$WORKDIR/feedback"
+
 RUNARGS="testdata.in program.out"
 if [ $COMBINED_RUN_COMPARE -eq 1 ]; then
 	# A combined run and compare script may now already need the
 	# feedback directory, and perhaps access to the test answers (but
 	# only the original that lives outside the chroot).
-	mkdir -p feedback
 	RUNARGS="$RUNARGS $TESTOUT compare.meta feedback"
 fi
 
@@ -217,8 +224,8 @@ runcheck "$RUN_SCRIPT" $RUNARGS \
 
 if [ "$CREATE_WRITABLE_TEMP_DIR" ]; then
 	# Revoke access to the TMPDIR as security measure
-	chown -R "$(id -un):" "$TMPDIR"
-	chmod -R go= "$TMPDIR"
+	$GAINROOT chown -R "$(id -un):" "$WORKDIR/write_tmp"
+	chmod -R go= "$WORKDIR/write_tmp"
 fi
 
 if [ $COMBINED_RUN_COMPARE -eq 0 ]; then
@@ -227,15 +234,17 @@ if [ $COMBINED_RUN_COMPARE -eq 0 ]; then
 	# still view the diff with what the submission produced.
 	logmsg $LOG_INFO "comparing output"
 
+	chmod 0644 "$WORKDIR/testdata.in"
+
 	# Copy testdata output, only after program has run
 	cp "$TESTOUT" "$WORKDIR/testdata.out"
 
 	logmsg $LOG_DEBUG "starting compare script '$COMPARE_SCRIPT'"
 
 	exitcode=0
-	# Create dir for feedback files and make it writable for $RUNUSER
-	mkdir -p feedback
-	chmod -R a+w feedback
+	# Restore access on feedback/ and make it writable for $RUNUSER
+	chmod 0777 "$WORKDIR/feedback"
+	chmod -R a+w "$WORKDIR/feedback"
 
 	runcheck $GAINROOT "$RUNGUARD" ${DEBUG:+-v} $CPUSET_OPT -u "$RUNUSER" -g "$RUNGROUP" \
 		-m $SCRIPTMEMLIMIT -t $SCRIPTTIMELIMIT --no-core \
