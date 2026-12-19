@@ -27,6 +27,14 @@ Worker count, parallel judging, scoring, xheaders, printing, TLS and monitoring 
 the infrastructure checkout. The intended configuration is three workers per judgehost,
 nine total, with parallel judging on. Confirm the live configuration on campus.
 
+## December 19 campus corrections
+
+The campus test fleet runs the pinned `9.0.3-acpc.1` images with release-scoped infrastructure
+corrections. Those apply the current team refresh and submission-detail controllers and relocate
+the same PyPy build to a path mounted during judging. The branch contains the corresponding
+source fixes. Verify the five live languages, authenticated team refresh and submission detail
+access before removing the overrides for a later release.
+
 ## Publishing a later release
 
 Merge the selected upstream stable tag, review the diff against it and check the compiler
