@@ -6,6 +6,8 @@ DOMjudge
 [![Coverity Scan Status](https://img.shields.io/coverity/scan/671.svg)](https://scan.coverity.com/projects/domjudge)
 [![CodeQL alerts](https://github.com/DOMjudge/domjudge/actions/workflows/codeql-analysis.yml/badge.svg?branch=main&event=push)](https://github.com/DOMjudge/domjudge/actions/workflows/codeql-analysis.yml)
 
+**ACPC 2026 operators** — see [the fork changes and release procedure](ACPC.md).
+
 This is the Programming Contest Jury System "DOMjudge" version 9.0.3
 
 DOMjudge is a system for running a programming contest, like the
