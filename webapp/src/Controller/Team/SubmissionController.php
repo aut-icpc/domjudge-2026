@@ -141,15 +141,19 @@ class SubmissionController extends BaseController
             ->getQuery()
             ->getOneOrNullResult();
 
+        if ($judging === null || $contest === null) {
+            throw new NotFoundHttpException('Submission details are unavailable');
+        }
+
         // Update seen status when viewing submission.
-        if ($judging && $judging->getSubmission()->getSubmittime() < $contest->getEndtime() &&
+        if ($judging->getSubmission()->getSubmittime() < $contest->getEndtime() &&
             (!$verificationRequired || $judging->getVerified())) {
             $judging->setSeen(true);
             $this->em->flush();
         }
 
         $runs = [];
-        if ($showSampleOutput && $judging && $judging->getResult() !== 'compiler-error') {
+        if ($showSampleOutput && $judging->getResult() !== 'compiler-error') {
             $outputDisplayLimit    = (int)$this->config->get('output_display_limit');
             $outputTruncateMessage = sprintf("\n[output display truncated after %d B]\n", $outputDisplayLimit);
 
