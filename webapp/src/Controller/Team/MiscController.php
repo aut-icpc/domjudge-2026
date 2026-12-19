@@ -64,12 +64,6 @@ class MiscController extends BaseController
         $data = [
             'team' => $team,
             'contest' => $contest,
-            // ACPC: 10 s (DOMjudge: 30), so a verdict shows sooner (acpc-infra docs/capacity.md, R4).
-            'refresh' => [
-                'after' => 10,
-                'url' => $this->generateUrl('team_index'),
-                'ajax' => true,
-            ],
             'maxWidth' => $this->config->get('team_column_width'),
         ];
         if ($contest) {
@@ -137,6 +131,14 @@ class MiscController extends BaseController
             $data['allowDownload']         = (bool)$this->config->get('allow_team_submission_download');
             $data['showTooLateResult']     = $this->config->get('show_too_late_result');
         }
+
+        // The scoreboard context also supplies refresh settings. Set the team page's
+        // URL and interval after merging that context.
+        $data['refresh'] = [
+            'after' => 10,
+            'url' => $this->generateUrl('team_index'),
+            'ajax' => true,
+        ];
 
         if ($request->isXmlHttpRequest()) {
             $data['ajax'] = true;

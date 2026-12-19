@@ -128,7 +128,7 @@ jobs:
           echo "$KOTLIN_SHA256  kotlin.zip" | sha256sum -c
           unzip -q kotlin.zip
           rm kotlin.zip
-          # PyPy's own build, where the World Finals 2026 image has it, with pypy3 on the PATH
+          # Use the World Finals PyPy build. Keep it under /usr, which is mounted into each judging.
           curl -fsSL -o pypy.tar.bz2 "https://downloads.python.org/pypy/$PYPY.tar.bz2"
           echo "$PYPY_SHA256  pypy.tar.bz2" | sha256sum -c
           tar -xjf pypy.tar.bz2
@@ -140,10 +140,10 @@ jobs:
             'FROM ${BASE}' \
             'ARG PYPY' \
             'COPY kotlinc /chroot/domjudge/usr/lib/kotlinc' \
-            'COPY ${PYPY} /chroot/domjudge/opt/${PYPY}' \
+            'COPY ${PYPY} /chroot/domjudge/usr/local/lib/${PYPY}' \
             'RUN ln -s /usr/lib/kotlinc/bin/kotlinc /chroot/domjudge/usr/local/bin/kotlinc \' \
             ' && ln -s /usr/lib/kotlinc/bin/kotlin /chroot/domjudge/usr/local/bin/kotlin \' \
-            ' && ln -s /opt/${PYPY}/bin/pypy3 /chroot/domjudge/usr/local/bin/pypy3' \
+            ' && ln -s /usr/local/lib/${PYPY}/bin/pypy3 /chroot/domjudge/usr/local/bin/pypy3' \
             '# ACPC: bits/stdc++.h precompiled with the C++ compile flags (sql/files/defaultdata/cpp/run). GCC uses it' \
             '# only when the flags match and nothing comes before the #include, else it reads the header as before:' \
             '# the same program either way, compiled in ~1.4 s instead of ~3.8 s (acpc-infra docs/capacity.md, R2).' \
@@ -165,6 +165,10 @@ jobs:
             c gcc --version | head -1; c g++ --version | head -1
             c gcc-14 --version | head -1; c g++-14 --version | head -1
             c javac -version; c java -version 2>&1 | head -1
+            case "$(c readlink -f /usr/local/bin/pypy3)" in
+              /usr/*) ;;
+              *) echo "PyPy must resolve inside a tree mounted into each judging" >&2; exit 1 ;;
+            esac
             c pypy3 --version 2>&1 | tail -1
             c kotlinc -version 2>&1 | tail -1
             echo "--- packages against ICPC'"'"'s 2026 list"
